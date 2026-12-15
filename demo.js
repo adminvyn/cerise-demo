@@ -43,8 +43,30 @@ function saveName(raw) {
     if (name) sessionStorage.setItem(nameFor(forOne),name);
     else sessionStorage.removeItem(nameFor(forOne));
   } catch { /* The preview also works in memory. */ }
+  const identity = $('.client-signature');
+  if (identity) {
+    identity.hidden = !name;
+    identity.querySelector('span').textContent = name;
+  }
   const sample = $('.name-sample');
   if (sample) sample.textContent = name || (forOne ? 'София' : 'Cerise');
+}
+
+// A personalized link carries a display name in the fragment, never a contact or a credential.
+function readInvitation() {
+  if (!demo || !location.hash.startsWith('#demo=')) return false;
+  const encoded = location.hash.slice(6);
+  history.replaceState(null,'',location.href.split('#')[0]);
+  if (!/^[a-zA-Z0-9_-]{1,140}$/.test(encoded)) return false;
+  try {
+    const raw = atob(encoded.replaceAll('-','+').replaceAll('_','/'));
+    const bytes = Uint8Array.from(raw,letter => letter.charCodeAt(0));
+    const name = cleanName(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    if (!name) return false;
+    forOne = soloPreview;
+    saveName(name);
+    return true;
+  } catch { return false; }
 }
 
 function applyBrand() {
@@ -154,12 +176,13 @@ function offerOverview() {
     <button data-action="audience" data-id="studio" aria-pressed="${!forOne}">${portraits(false)}Студия</button>
   </div>
   <div class="audience-copy">
+    <div class="client-signature" ${personal ? '' : 'hidden'}><img alt="" src="${media('cherries.svg')}"><span>${escapeText(personal)}</span><small>Ваше демо</small></div>
     <h3>${forOne ? 'Вы делаете маникюр. <em>Сайт ведёт запись.</em>' :
       'Студия закрыта, <em>запись открыта</em>'}</h3>
     <p>${forOne ? 'Пока у вас заняты руки, клиентка выбирает дизайн, видит цену со снятием и бронирует время в вашем календаре. Уведомление придёт в VK.' :
       'Даже в 23:00 клиентка может выбрать мастера или ближайшее окно у всей команды. Визит появится в расписании, а вы получите уведомление в VK.'}</p>
     <div class="test-links">
-      <button class="demo-link try-toggle" data-action="try-name" aria-expanded="false" aria-controls="try-box">${icon('glint')}${personal ? 'Изменить название' : forOne ? 'Примерить своё имя' : 'Примерить название'}</button>
+      <button class="demo-link try-toggle" data-action="try-name" aria-expanded="false" aria-controls="try-box">${icon('glint')}${personal ? (forOne ? 'Изменить имя' : 'Изменить название') : forOne ? 'Примерить своё имя' : 'Примерить название'}</button>
       <button class="demo-link" data-action="view-demo" data-id="cabinet">Открыть кабинет ${icon('go')}</button>
     </div>
     <div class="try-box" id="try-box" hidden>
@@ -1252,6 +1275,7 @@ let firstVisit = true;
 async function init() {
   const response = await api('site');
   ({settings,demo,vk} = response);
+  if (firstVisit) readInvitation();
   services = Object.fromEntries(settings.services.map(item => [item.id,item]));
   extras = Object.fromEntries(settings.extras.map(item => [item.id,item]));
   cart = loadCart();
@@ -1286,7 +1310,11 @@ async function init() {
   firstVisit = false;
 }
 window.addEventListener('hashchange',() => {
-  if (demo && location.hash === '#proposal' && !proposal.open) showOffer();
+  if (readInvitation()) {
+    if (drawer.open) drawer.close();
+    applyBrand();
+    showOffer();
+  } else if (demo && location.hash === '#proposal' && !proposal.open) showOffer();
   if (standalone && isAdmin() !== document.body.classList.contains('admin-view')) {
     if (drawer.open) drawer.close();
     window.scrollTo({top:0,behavior:'instant'});
