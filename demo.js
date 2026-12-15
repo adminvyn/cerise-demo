@@ -1303,7 +1303,19 @@ async function init() {
     const destination = document.getElementById(location.hash.slice(1));
     if (destination?.matches('#shop section')) {
       await document.fonts.ready;
-      if (!isAdmin()) destination.scrollIntoView({behavior:'instant'});
+      const isCurrent = () => !isAdmin() && location.hash === '#' + destination.id;
+      if (isCurrent()) destination.scrollIntoView({behavior:'instant'});
+      // A late browser fragment jump can use the fallback font on the initial visit.
+      if (firstVisit && destination.id !== 'home') {
+        const settle = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (!isCurrent() || proposal.open || drawer.open) return;
+          const offset = destination.getBoundingClientRect().top - $('.top').getBoundingClientRect().bottom;
+          if (Math.abs(offset) > 1 && Math.abs(offset) < 56)
+            window.scrollBy({top:offset,behavior:'instant'});
+        }));
+        if (document.readyState === 'complete') settle();
+        else window.addEventListener('load',settle,{once:true});
+      }
     }
   }
   if (!proposal.open && !isAdmin()) loadPhotos();
